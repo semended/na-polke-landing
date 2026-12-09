@@ -1,6 +1,7 @@
 import type { Session } from "./domain";
 
 const base = (import.meta.env.VITE_API_URL || "/api").replace(/\/$/, "");
+const publicKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
 const tokenKey = "na-polke:api-token";
 
 export class ApiError extends Error {
@@ -25,7 +26,12 @@ export async function request<T>(
   const token = sessionStorage.getItem(tokenKey);
   const headers = new Headers(extra);
   if (body !== undefined) headers.set("Content-Type", "application/json");
-  if (token) headers.set("Authorization", "Bearer " + token);
+  if (publicKey) headers.set("apikey", publicKey);
+  if (token)
+    headers.set(
+      publicKey ? "X-Shop-Session" : "Authorization",
+      "Bearer " + token,
+    );
   let response: Response;
   try {
     response = await fetch(base + path, {

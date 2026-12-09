@@ -12,7 +12,11 @@
 | Финальная сборка после локального запуска | [Витрина](http://127.0.0.1:8080/) · [API каталога](http://127.0.0.1:8080/api/products) · [Storybook](http://127.0.0.1:8080/storybook/) |
 | Исходники | [Репозиторий](https://github.com/semended/na-polke-landing) |
 
-Облачный API — [статус базы](https://qivexpvgefjbvamloqze.supabase.co/functions/v1/na-polke-api/health) и [каталог в JSON](https://qivexpvgefjbvamloqze.supabase.co/functions/v1/na-polke-api/products).
+Проверить облачную БД можно из терминала. Ключ в примере публичный и используется витриной. Для получения каталога замените `/health` на `/products`.
+
+```sh
+curl -H 'apikey: sb_publishable_Ywpw_f_bl2P0e0sCJtMPlw_5faRm1Is' https://qivexpvgefjbvamloqze.supabase.co/functions/v1/na-polke-api/health
+```
 
 ## Запуск для защиты
 
@@ -44,7 +48,7 @@ npm run demo --prefix backend
 
 ## API
 
-Пути в таблице указаны относительно базы API. Для Node она заканчивается на `/api`, для Edge Function — на `/functions/v1/na-polke-api`. Тела запросов и ответов используют JSON. Полученный при входе токен передаётся заголовком `Authorization: Bearer <token>`.
+Пути в таблице указаны относительно базы API. Для Node она заканчивается на `/api`, для Edge Function — на `/functions/v1/na-polke-api`. Тела запросов и ответов используют JSON. При локальном запуске передавайте токен магазина в `Authorization: Bearer <token>`. В облаке передавайте публичный ключ витрины в `apikey` и токен магазина в `X-Shop-Session: Bearer <token>`.
 
 | Метод и путь | Данные и результат |
 | --- | --- |
@@ -88,7 +92,7 @@ npm run demo --prefix backend
 
 Для собственного запуска Node подготовьте переменные по образцу и выполните `node --env-file=.env server.mjs` из backend. Для Supabase примените только [SQL этого проекта](supabase/migrations/202612090001_shop.sql) в SQL Editor целевой БД. Задайте через панель Edge Function secrets три пароля и CORS_ORIGINS. Из корня выполните `supabase functions deploy na-polke-api --project-ref <ref>`. В функции применяется собственная проверка сеанса, её конфигурация находится в [supabase/config.toml](supabase/config.toml).
 
-Откройте `https://<ref>.supabase.co/functions/v1/na-polke-api/health`. После проверки укажите базовый адрес без /health в переменной репозитория GitHub Actions `NA_POLKE_API_URL`. Workflow собирает отдельную версию для локальных проверок, затем пересобирает клиент с публичным адресом для Pages.
+Проверьте /health командой выше. Для GitHub Actions укажите базовый адрес без /health в переменной репозитория `NA_POLKE_API_URL`, а публичный ключ проекта в `NA_POLKE_PUBLISHABLE_KEY` (`VITE_SUPABASE_PUBLISHABLE_KEY` при сборке клиента). Workflow собирает отдельную версию для локальных проверок, затем пересобирает клиент с публичным адресом для Pages.
 
 ## Проверки
 

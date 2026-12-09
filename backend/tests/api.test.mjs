@@ -110,6 +110,15 @@ async function read(path, token) {
   return response.json();
 }
 
+test("Облачный клиент передаёт сеанс магазина отдельно от ключа шлюза", async () => {
+  const token = await login("guest");
+  const response = await fetch(`http://127.0.0.1:${port}/api/orders`, {
+    headers: { apikey: "public-test", "X-Shop-Session": "Bearer " + token },
+  });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), []);
+});
+
 test("Сотрудник создаёт, читает, обновляет и удаляет товар в общем каталоге", async () => {
   const staff = await login("staff");
   const item = product("crud-chocolate");

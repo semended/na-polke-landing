@@ -21,7 +21,7 @@ export function createApi(db, env) {
       c.header("Access-Control-Allow-Methods", "GET,POST,PUT,DELETE,OPTIONS");
       c.header(
         "Access-Control-Allow-Headers",
-        "Authorization,Content-Type,Idempotency-Key",
+        "Authorization,Content-Type,Idempotency-Key,apikey,X-Shop-Session",
       );
       return c.body(null, 204);
     }
@@ -42,7 +42,9 @@ export function createApi(db, env) {
     c.json(await login(db, await c.req.json(), env), 201),
   );
   api.use("*", async (c, next) => {
-    c.set("session", await identify(db, c.req.header("Authorization")));
+    const token =
+      c.req.header("X-Shop-Session") ?? c.req.header("Authorization");
+    c.set("session", await identify(db, token));
     await next();
   });
   api.delete("/session", async (c) => {

@@ -45,10 +45,12 @@ jobs:
       - name: Connect the published site to the public API
         if: github.ref == 'refs/heads/main'
         env:
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.NA_POLKE_PUBLISHABLE_KEY }}
           VITE_API_URL: ${{ vars.NA_POLKE_API_URL }}
         run: |
           test -n "$VITE_API_URL"
-          curl --fail --silent --show-error "$VITE_API_URL/health"
+          test -n "$VITE_SUPABASE_PUBLISHABLE_KEY"
+          curl -H "apikey: $VITE_SUPABASE_PUBLISHABLE_KEY" --fail --silent --show-error "$VITE_API_URL/health"
           npm run build
           node scripts/assemble-pages.mjs
       - uses: actions/upload-artifact@v7
