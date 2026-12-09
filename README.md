@@ -8,11 +8,11 @@
 | --- | --- |
 | Идея и архитектура | [Презентация](https://semended.github.io/na-polke-landing/presentation/idea.pdf) · [техническое приложение](https://semended.github.io/na-polke-landing/presentation/architecture.pdf) |
 | Статический лендинг | [О проекте](https://semended.github.io/na-polke-landing/about.html) |
-| Опубликованный MVP третьего этапа | [Магазин](https://semended.github.io/na-polke-landing/) · [Storybook](https://semended.github.io/na-polke-landing/storybook/) |
+| Публичная витрина и компоненты | [Магазин](https://semended.github.io/na-polke-landing/) · [Storybook](https://semended.github.io/na-polke-landing/storybook/) |
 | Финальная сборка после локального запуска | [Витрина](http://127.0.0.1:8080/) · [API каталога](http://127.0.0.1:8080/api/products) · [Storybook](http://127.0.0.1:8080/storybook/) |
 | Исходники | [Репозиторий](https://github.com/semended/na-polke-landing) |
 
-Публичный API четвёртого этапа ожидает развёртывания в Supabase. Текущая версия на GitHub Pages относится к этапу 3.
+Облачный API — [статус базы](https://qivexpvgefjbvamloqze.supabase.co/functions/v1/na-polke-api/health) и [каталог в JSON](https://qivexpvgefjbvamloqze.supabase.co/functions/v1/na-polke-api/products).
 
 ## Запуск для защиты
 

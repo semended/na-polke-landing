@@ -10,3 +10,5 @@ storybook-static/
 !backend/.env.example
 backend/data/
 data/
+
+supabase/.temp/
