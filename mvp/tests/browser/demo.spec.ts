@@ -52,6 +52,7 @@ for (const width of [375, 1440]) {
     expect(guestNumber).toMatch(/^IMP-/);
     await page.goto("./");
     await page.getByRole("link", { name: "Вход для сотрудника" }).click();
+    await page.getByLabel("Пароль").fill("stage4-test-staff");
     await page.getByRole("button", { name: "Войти как сотрудник" }).click();
     await expect(
       page.getByRole("heading", { name: "Кабинет сотрудника" }),
@@ -62,11 +63,16 @@ for (const width of [375, 1440]) {
     await expect(page.locator("main")).toContainText(/458\s*₽/);
 
     await openProfile(page);
+    await page.getByLabel("Пароль").fill("stage4-test-anna");
     await page.getByRole("button", { name: "Войти как Анна" }).click();
+    await expect(page).toHaveURL(/#\/orders$/);
     await page
       .getByRole("link", { name: "Каталог", exact: true })
       .first()
       .click();
+    await expect(
+      page.getByRole("link", { name: "Профиль · Анна" }),
+    ).toBeVisible();
     await addHaribo(page);
     const annaOrder = await placeOrder(page, "Демо Анна");
     await page
@@ -74,11 +80,20 @@ for (const width of [375, 1440]) {
       .getByRole("link", { name: "Мои заказы" })
       .click();
     await expect(page.locator("main")).not.toContainText(guestNumber);
-    await page.getByRole("link", { name: /IMP-/ }).click();
+    await page
+      .getByRole("link", {
+        name: new RegExp(new URL(annaOrder).hash.split("/").at(-1)!),
+      })
+      .click();
     await expect(page).toHaveURL(annaOrder);
 
     await openProfile(page);
+    await page.getByLabel("Пароль").fill("stage4-test-ivan");
     await page.getByRole("button", { name: "Войти как Иван" }).click();
+    await expect(
+      page.getByRole("link", { name: "Профиль · Иван" }),
+    ).toBeVisible();
+    await expect(page).toHaveURL(/#\/orders$/);
     await page.goto(annaOrder);
     await expect(
       page.getByRole("heading", { name: "Заказ не найден" }),
@@ -142,6 +157,7 @@ test("длинное русское название помещается при
   await page.setViewportSize({ width: 320, height: 900 });
   await page.goto("./");
   await page.getByRole("link", { name: "Вход для сотрудника" }).click();
+  await page.getByLabel("Пароль").fill("stage4-test-staff");
   await page.getByRole("button", { name: "Войти как сотрудник" }).click();
   await page.getByRole("button", { name: "Добавить товар" }).click();
   await page.getByLabel("Название").fill(name);
@@ -161,9 +177,27 @@ test("длинное русское название помещается при
     .getByRole("link", { name: "Каталог", exact: true })
     .first()
     .click();
+  await expect(
+    page.getByRole("heading", { name: "Каталог товаров" }),
+  ).toBeVisible();
   await page.getByRole("textbox", { name: /поиск/i }).fill(name);
   await expect(page.getByRole("link", { name, exact: true })).toBeVisible();
   expect(await hasOverflow()).toBe(false);
+  const href = await page
+    .getByRole("link", { name, exact: true })
+    .getAttribute("href");
+  if (!href) throw new Error("У карточки отсутствует ссылка.");
+  const id = new URL(href, page.url()).hash.split("/").pop();
+  const token = await page.evaluate(() =>
+    sessionStorage.getItem("na-polke:api-token"),
+  );
+  expect(
+    (
+      await page.request.delete("/api/products/" + id, {
+        headers: { Authorization: "Bearer " + token },
+      })
+    ).status(),
+  ).toBe(204);
 });
 
 test("сборка Storybook открывает карточку товара по ссылке", async ({

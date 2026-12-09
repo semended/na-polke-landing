@@ -1,0 +1,7 @@
+{
+  "imports": {
+    "hono": "npm:hono@5.0.0",
+    "hono/body-limit": "npm:hono@5.0.0/body-limit",
+    "postgres": "npm:postgres@4.3.0"
+  }
+}

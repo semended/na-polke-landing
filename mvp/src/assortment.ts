@@ -1,7 +1,7 @@
-import chocolate from "./assortment/chocolate.json";
-import dragees from "./assortment/dragees.json";
-import gummies from "./assortment/gummies.json";
-import soda from "./assortment/soda.json";
+import chocolate from "./assortment/chocolate.json" with { type: "json" };
+import dragees from "./assortment/dragees.json" with { type: "json" };
+import gummies from "./assortment/gummies.json" with { type: "json" };
+import soda from "./assortment/soda.json" with { type: "json" };
 
 const shelves = [
   { category: "Шоколад", tone: "cream", items: chocolate },

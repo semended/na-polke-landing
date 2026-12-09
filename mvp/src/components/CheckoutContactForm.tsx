@@ -28,7 +28,7 @@ export function CheckoutContactForm({
     >
       <h2>Ваши контакты</h2>
       <p className="form-hint">
-        Имя и телефон обязательны. Данные останутся только в этом браузере.
+        По этим контактам сотрудник согласует время самовывоза.
       </p>
       <fieldset disabled={busy}>
         <div className="fields">

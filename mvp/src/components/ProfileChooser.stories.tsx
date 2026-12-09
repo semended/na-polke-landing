@@ -14,10 +14,11 @@ type Story = StoryObj<typeof meta>;
 export const Guest: Story = {
   name: "Вход сотрудника",
   play: async ({ args, canvas, userEvent }) => {
+    await userEvent.type(canvas.getByLabelText("Пароль"), "storybook");
     await userEvent.click(
       canvas.getByRole("button", { name: "Войти как сотрудник" }),
     );
-    await expect(args.onChoose).toHaveBeenCalledWith("staff");
+    await expect(args.onChoose).toHaveBeenCalledWith("staff", "storybook");
   },
 };
 

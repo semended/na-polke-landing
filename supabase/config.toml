@@ -1,0 +1,4 @@
+project_id = "na-polke"
+[functions.na-polke-api]
+verify_jwt = false
+import_map = "./functions/na-polke-api/deno.json"

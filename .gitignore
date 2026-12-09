@@ -7,3 +7,6 @@ e2e-results/
 *.tsbuildinfo
 .pages/
 storybook-static/
+!backend/.env.example
+backend/data/
+data/

@@ -8,12 +8,11 @@ import {
 } from "@reduxjs/toolkit";
 import { useDispatch, useSelector } from "react-redux";
 import { canBuy, cartTotal, type Checkout, type Session } from "./domain";
-import { emptyDraft, isShopKey, readShop, writeTab } from "./storage";
+import { emptyDraft, writeTab } from "./storage";
 import { catalogReducer, inventoryReducer } from "./state/catalog";
 import { ordersReducer, submitOrder } from "./state/orders";
 import {
   initialTab,
-  loadShop,
   switchSession,
   tabState,
   type RootState,
@@ -99,10 +98,10 @@ const persistTab: Middleware<object, RootState> =
     const result = next(action);
     const after = api.getState();
     if (
-      !submitOrder.fulfilled.match(action) &&
-      (before.cart !== after.cart ||
-        before.draft !== after.draft ||
-        before.session !== after.session)
+      before.cart !== after.cart ||
+      before.draft !== after.draft ||
+      before.session !== after.session ||
+      before.orders.confirmation !== after.orders.confirmation
     ) {
       try {
         writeTab(tabState(after));
@@ -117,15 +116,9 @@ export const store = configureStore({
   reducer: rootReducer,
   middleware: (defaults) => defaults().concat(persistTab),
 });
-window.addEventListener("storage", (event) => {
-  if (event.storageArea !== window.localStorage || !isShopKey(event.key))
-    return;
-  try {
-    store.dispatch(loadShop(readShop()));
-  } catch {
-    window.dispatchEvent(new Event("storage-unavailable"));
-  }
-});
+window.addEventListener("session-expired", () =>
+  store.dispatch(switchSession("guest")),
+);
 
 export type AppDispatch = typeof store.dispatch;
 export const useAppDispatch = useDispatch.withTypes<AppDispatch>();
@@ -137,4 +130,7 @@ export const selectTotal = (state: RootState) =>
   cartTotal(state.cart, state.inventory);
 
 export const selectHasUnavailableItem = (state: RootState) =>
-  state.inventory.some((product) => state.cart[product.id] && !canBuy(product));
+  Object.keys(state.cart).some((id) => {
+    const p = state.inventory.find((product) => product.id === id);
+    return !p || !canBuy(p);
+  });

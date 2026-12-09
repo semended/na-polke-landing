@@ -6,10 +6,7 @@ export function StaffOrders({ orders }: { orders: Order[] }) {
     <section className="work-panel">
       <h2>Заявки на самовывоз</h2>
       {orders.length === 0 ? (
-        <p>
-          Новых заявок пока нет. Здесь появятся заказы, оформленные в этом
-          браузере.
-        </p>
+        <p>Здесь появятся заказы покупателей на самовывоз.</p>
       ) : (
         <ul className="work-list">
           {orders.map((order) => (

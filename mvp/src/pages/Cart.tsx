@@ -32,6 +32,19 @@ export function Cart() {
       </div>
       <div className="split">
         <section aria-label="Товары в корзине">
+          {Object.keys(cart)
+            .filter((id) => !products.some((p) => p.id === id))
+            .map((id) => (
+              <div className="work-row" key={id}>
+                <span>Товар снят с продажи · {cart[id]} шт.</span>
+                <button
+                  className="work-link"
+                  onClick={() => dispatch(removeItem(id))}
+                >
+                  Убрать из корзины
+                </button>
+              </div>
+            ))}
           {products
             .filter((product) => cart[product.id])
             .map((product) => (

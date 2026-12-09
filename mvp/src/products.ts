@@ -1,5 +1,5 @@
-import { assortmentProducts } from "./assortment";
-import type { Product } from "./domain";
+import { assortmentProducts } from "./assortment.ts";
+import type { Product } from "./domain.ts";
 export const products: Product[] = [
   {
     id: "haribo",

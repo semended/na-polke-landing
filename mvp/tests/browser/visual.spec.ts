@@ -59,6 +59,7 @@ for (const width of [375, 1440]) {
     ).toBeVisible();
     await capture(page, "profile", width);
 
+    await page.getByLabel("Пароль").fill("stage4-test-staff");
     await page.getByRole("button", { name: "Войти как сотрудник" }).click();
     await expect(
       page.getByRole("heading", { name: "Кабинет сотрудника" }),

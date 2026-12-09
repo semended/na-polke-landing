@@ -9,7 +9,7 @@
     "preview": "vite preview --host 127.0.0.1",
     "test": "vitest run --project unit",
     "format:check": "prettier --check src tests scripts .storybook vite.config.ts playwright.config.ts eslint.config.mjs",
-    "test:e2e": "node tests/e2e/run-blackbox.cjs",
+    "test:e2e": "playwright test flow.spec.ts demo.spec.ts",
     "test:stories": "vitest run --project storybook",
     "storybook": "storybook dev -p 6006",
     "build:storybook": "storybook build",

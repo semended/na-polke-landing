@@ -1,4 +1,3 @@
-import { useEffect } from "react";
 import { useSearchParams } from "react-router-dom";
 import { categories } from "../products";
 import { filterProducts } from "../domain";
@@ -16,7 +15,7 @@ const batchSize = 24;
 export function Catalog({ onAdd }: { onAdd: (id: string) => void }) {
   const dispatch = useAppDispatch();
   const [params, setParams] = useSearchParams();
-  const mode = params.get("demo") || "";
+
   const query = params.get("q") || "";
   const requestedCategory = params.get("category") || "Все";
   const category = categories.includes(requestedCategory)
@@ -24,9 +23,6 @@ export function Catalog({ onAdd }: { onAdd: (id: string) => void }) {
     : "Все";
   const { items, status, error } = useAppSelector((s) => s.catalog);
   const cart = useAppSelector((s) => s.cart);
-  useEffect(() => {
-    void dispatch(fetchProducts({ mode }));
-  }, [mode, dispatch]);
   const list = filterProducts(items, query, category);
   const requestedPage = Number(params.get("page"));
   const page =
@@ -83,8 +79,7 @@ export function Catalog({ onAdd }: { onAdd: (id: string) => void }) {
           <button
             className="btn"
             onClick={() => {
-              if (mode) setParams({});
-              else void dispatch(fetchProducts({}));
+              void dispatch(fetchProducts({}));
             }}
           >
             Повторить загрузку
@@ -131,7 +126,7 @@ export function Catalog({ onAdd }: { onAdd: (id: string) => void }) {
             className="btn"
             onClick={() => {
               setParams({});
-              if (!mode) void dispatch(fetchProducts({}));
+              void dispatch(fetchProducts({}));
             }}
           >
             {items.length ? "Сбросить фильтры" : "Повторить загрузку"}

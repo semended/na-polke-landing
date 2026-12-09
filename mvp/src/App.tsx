@@ -1,3 +1,4 @@
+import { ShopData } from "./components/ShopData";
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import {
@@ -80,7 +81,7 @@ export default function App() {
         <div className="storage-warning" role="alert">
           Браузер не разрешает сохранять данные. Изменения могут потеряться
           после закрытия страницы. Разрешите локальное хранилище, чтобы
-          сохранить заказ.
+          сохранить корзину.
         </div>
       ) : null}
       <main className="wrap main" id="main" ref={main} tabIndex={-1}>
@@ -97,7 +98,9 @@ export default function App() {
             </button>
           </section>
         ) : (
-          <ShopRoutes onAdd={add} />
+          <ShopData>
+            <ShopRoutes onAdd={add} />
+          </ShopData>
         )}
       </main>
       <div className="wrap">
@@ -108,10 +111,13 @@ export default function App() {
           <Link className="staff-entry" to="/account">
             Вход для сотрудника
           </Link>
+          <a className="staff-entry" href="../storybook/">
+            Storybook
+          </a>
           <span>
             Учебный магазин. Цены демонстрационные.
             <br />
-            Данные сохраняются только в этом браузере.
+            Самовывоз и оплата при получении.
           </span>
         </footer>
       </div>

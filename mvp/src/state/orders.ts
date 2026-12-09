@@ -3,99 +3,60 @@ import {
   createSelector,
   createSlice,
 } from "@reduxjs/toolkit";
-import {
-  canBuy,
-  cartTotal,
-  normalizePhone,
-  validateCheckout,
-  type Order,
-  type Checkout,
-} from "../domain";
-import { emptyDraft, readShop, writeOrder, writeTab } from "../storage";
-import {
-  delay,
-  initialShop,
-  initialTab,
-  loadShop,
-  switchSession,
-  tabState,
-} from "./shared";
+import { validateCheckout, type Order, type Checkout } from "../domain";
+import { request, openSession, hasToken, ApiError } from "../api";
+import { fetchProducts } from "./catalog";
+import { initialTab, switchSession } from "./shared";
 import type { OrdersState, RootState, ThunkConfig } from "./shared";
 
+export const fetchOrders = createAsyncThunk<Order[], void, ThunkConfig>(
+  "orders/fetch",
+  async () => (hasToken() ? request<Order[]>("/orders") : []),
+);
+
+export const loginProfile = createAsyncThunk(
+  "session/login",
+  async (
+    input: { profile: RootState["session"]; password: string },
+    { dispatch },
+  ) => {
+    const profile = await openSession(input.profile, input.password);
+    dispatch(switchSession(profile));
+    return profile;
+  },
+);
+
+let pendingReceipt: { basket: string; key: string } | undefined;
 export const submitOrder = createAsyncThunk<Order, Checkout, ThunkConfig>(
   "orders/submit",
-  async (input, { getState, dispatch, rejectWithValue, requestId }) => {
-    const before = getState();
-    if (Object.keys(validateCheckout(input)).length)
-      return rejectWithValue("Проверьте контактные данные.");
-    if (!Object.keys(before.cart).length)
-      return rejectWithValue("В корзине пока нет товаров.");
-    await delay(450);
+  async (customer, { getState, dispatch, rejectWithValue }) => {
     const state = getState();
-    if (state.orders.requestId !== requestId || before.cart !== state.cart) {
-      return rejectWithValue(
-        "Корзина изменилась. Проверьте товары и повторите оформление.",
-      );
-    }
-
-    // Another tab may have updated the shop before its storage event reached this tab.
-    let shop: ReturnType<typeof readShop>;
+    if (Object.keys(validateCheckout(customer)).length)
+      return rejectWithValue("Проверьте контактные данные.");
+    const items = Object.entries(state.cart).map(([id, quantity]) => ({
+      id,
+      quantity,
+      price: state.inventory.find((p) => p.id === id)?.price,
+    }));
+    if (!items.length) return rejectWithValue("В корзине пока нет товаров.");
+    if (items.some((item) => item.price === undefined))
+      return rejectWithValue("Проверьте наличие товаров.");
+    const body = { customer, items };
     try {
-      shop = readShop();
-    } catch {
-      return rejectWithValue(
-        "Не удалось проверить каталог. Разрешите чтение данных и повторите оформление.",
-      );
-    }
-    dispatch(loadShop(shop));
-    const items: Order["items"] = [];
-    for (const [id, quantity] of Object.entries(state.cart)) {
-      const product = shop.inventory.find((item) => item.id === id);
-      const previousPrice = before.inventory.find(
-        (item) => item.id === id,
-      )?.price;
-      if (!product || !canBuy(product) || product.price !== previousPrice) {
-        return rejectWithValue(
-          "Цена или наличие изменились. Проверьте корзину перед повторной отправкой.",
-        );
-      }
-      items.push({ product, quantity });
-    }
-    const total = cartTotal(state.cart, shop.inventory);
-    if (!Number.isSafeInteger(total))
-      return rejectWithValue(
-        "Сумма заказа слишком велика. Уменьшите количество товаров.",
-      );
-    const order: Order = {
-      id: "IMP-" + crypto.randomUUID().slice(0, 13).toUpperCase(),
-      createdAt: new Date().toISOString(),
-      owner: state.session,
-      customer: {
-        name: input.name.trim(),
-        phone: normalizePhone(input.phone),
-        comment: input.comment.trim(),
-      },
-      items,
-      total,
-    };
-    try {
-      // Verify the tab can persist its receipt before committing the shared order.
-      writeTab({
-        session: state.session,
-        cart: {},
-        draft: emptyDraft,
-        confirmation: order.id,
+      if (!hasToken()) await openSession("guest");
+      const basket = JSON.stringify([state.session, body]);
+      if (pendingReceipt?.basket !== basket)
+        pendingReceipt = { basket, key: crypto.randomUUID() };
+      const order = await request<Order>("/orders", "POST", body, {
+        "Idempotency-Key": pendingReceipt.key,
       });
-      try {
-        writeOrder(order);
-      } catch (error) {
-        writeTab(tabState(state));
-        throw error;
-      }
+      pendingReceipt = undefined;
       return order;
-    } catch {
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 409)
+        await dispatch(fetchProducts({}));
       return rejectWithValue(
-        "Не удалось сохранить заказ в браузере. Разрешите запись или освободите место и повторите попытку. Корзина сохранена на странице.",
+        error instanceof Error ? error.message : "Не удалось сохранить заказ.",
       );
     }
   },
@@ -105,7 +66,7 @@ export const submitOrder = createAsyncThunk<Order, Checkout, ThunkConfig>(
 const ordersSlice = createSlice({
   name: "orders",
   initialState: {
-    items: initialShop.orders,
+    items: [],
     confirmation: initialTab.confirmation,
     status: "idle",
     error: null,
@@ -113,10 +74,11 @@ const ordersSlice = createSlice({
   reducers: {},
   extraReducers: (builder) =>
     builder
-      .addCase(loadShop, (state, action) => {
-        state.items = action.payload.orders;
+      .addCase(fetchOrders.fulfilled, (state, action) => {
+        state.items = action.payload;
       })
       .addCase(switchSession, (state) => {
+        state.items = [];
         state.confirmation = null;
         state.status = "idle";
         state.error = null;

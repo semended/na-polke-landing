@@ -22,8 +22,14 @@ export function ProductEditor({ product, onSaved, onCancel }: EditorProps) {
     const name = text("name");
     const size = text("size");
     const price = Number(data.get("price"));
-    if (!name || !size || !Number.isSafeInteger(price) || price <= 0) {
-      setError("Укажите название, фасовку и цену в целых рублях больше нуля.");
+    if (
+      !name ||
+      !size ||
+      !Number.isSafeInteger(price) ||
+      price <= 0 ||
+      price > 10000000
+    ) {
+      setError("Укажите название, фасовку и цену от 1 до 10 000 000 ₽.");
       return;
     }
 
@@ -102,6 +108,7 @@ export function ProductEditor({ product, onSaved, onCancel }: EditorProps) {
             name="price"
             type="number"
             min="1"
+            max="10000000"
             step="1"
             defaultValue={product?.price}
             required

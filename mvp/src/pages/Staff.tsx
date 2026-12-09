@@ -1,12 +1,15 @@
 import { useState } from "react";
+import { deleteProduct } from "../state/catalog";
 import { Empty } from "../components/Shared";
 import { ProductEditor } from "../components/ProductEditor";
 import { StaffOrders } from "../components/StaffOrders";
 import { money, type Product } from "../domain";
-import { selectVisibleOrders, useAppSelector } from "../store";
+import { selectVisibleOrders, useAppDispatch, useAppSelector } from "../store";
 import "../styles/staff.css";
 
 function StaffWorkspace() {
+  const dispatch = useAppDispatch();
+  const [deleting, setDeleting] = useState(false);
   const inventory = useAppSelector((state) => state.inventory);
   const orders = useAppSelector(selectVisibleOrders);
   const [editing, setEditing] = useState<Product | "new" | null>(null);
@@ -70,6 +73,39 @@ function StaffWorkspace() {
                   </button>
                 )}
               </div>
+              {editing &&
+                editing !== "new" &&
+                editing.id === product.id &&
+                product.archived && (
+                  <button
+                    className="work-link"
+                    disabled={deleting}
+                    onClick={async () => {
+                      if (
+                        !window.confirm(
+                          "Удалить товар «" +
+                            product.name +
+                            "»? В оформленных заказах он сохранится.",
+                        )
+                      )
+                        return;
+                      setDeleting(true);
+                      try {
+                        await dispatch(deleteProduct(product.id)).unwrap();
+                        setEditing(null);
+                        setNotice("Товар удалён.");
+                      } catch {
+                        setNotice(
+                          "Товар удалить не удалось. Повторите попытку.",
+                        );
+                      } finally {
+                        setDeleting(false);
+                      }
+                    }}
+                  >
+                    Удалить из архива
+                  </button>
+                )}
               {editing && editing !== "new" && editing.id === product.id && (
                 <ProductEditor
                   product={editing}

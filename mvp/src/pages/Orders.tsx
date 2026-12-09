@@ -8,7 +8,7 @@ export function Orders() {
   const session = useAppSelector((s) => s.session);
   if (session === "guest")
     return (
-      <Empty title="Мои заказы" to="/account" action="Выбрать демо-профиль">
+      <Empty title="Мои заказы" to="/account" action="Войти в профиль">
         Войдите как покупатель, чтобы посмотреть свои заказы. Гостевые заказы
         оформляются без регистрации.
       </Empty>
@@ -16,8 +16,7 @@ export function Orders() {
   if (!orders.length)
     return (
       <Empty title="Заказов пока нет">
-        Здесь появятся ваши учебные заказы. Они сохраняются только в этом
-        браузере.
+        Здесь появятся ваши учебные заказы.
       </Empty>
     );
   return (
@@ -25,7 +24,7 @@ export function Orders() {
       <div className="page-heading">
         <div>
           <h1>{session === "staff" ? "Заказы магазина" : "Мои заказы"}</h1>
-          <p>История учебных заказов в этом браузере.</p>
+          <p>Состав и сумма каждого заказа на момент оформления.</p>
         </div>
         <Link className="backlink" to="/catalog">
           Продолжить покупки ↗

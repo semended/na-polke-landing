@@ -4,10 +4,10 @@ const localLanding = "http://127.0.0.1:4173/na-polke-landing/";
 const landing = process.env.LANDING_URL ?? localLanding;
 
 export default defineConfig({
-  testDir: "tests/browser",
+  testDir: "tests",
   outputDir: "e2e-results",
   reporter: process.env.CI ? "github" : "list",
-  workers: 2,
+  workers: 1,
   use: {
     baseURL: landing,
     locale: "ru-RU",
@@ -19,11 +19,11 @@ export default defineConfig({
   expect: {
     toHaveScreenshot: { animations: "disabled", caret: "hide", scale: "css" },
   },
-  snapshotPathTemplate: "{testDir}/snapshots/{arg}{ext}",
+  snapshotPathTemplate: "{testDir}/browser/snapshots/{arg}{ext}",
   projects: [
     {
       name: "chromium",
-      testMatch: ["demo.spec.ts", "visual.spec.ts"],
+      testMatch: ["demo.spec.ts", "visual.spec.ts", "flow.spec.ts"],
       use: { browserName: "chromium" },
     },
     {
@@ -34,10 +34,17 @@ export default defineConfig({
   ],
   webServer: process.env.LANDING_URL
     ? undefined
-    : {
-        command:
-          "vite preview --outDir .pages --host 127.0.0.1 --port 4173 --strictPort",
-        url: localLanding,
-        reuseExistingServer: !process.env.CI,
-      },
+    : [
+        {
+          command: "node tests/start-api.mjs",
+          url: "http://127.0.0.1:4180/api/health",
+          reuseExistingServer: false,
+        },
+        {
+          command:
+            "vite preview --outDir .pages --host 127.0.0.1 --port 4173 --strictPort",
+          url: localLanding,
+          reuseExistingServer: false,
+        },
+      ],
 });

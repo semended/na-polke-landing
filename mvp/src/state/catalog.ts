@@ -4,8 +4,8 @@ import {
   createSlice,
 } from "@reduxjs/toolkit";
 import type { Product } from "../domain";
-import { isProduct, readProduct, readShop, writeProduct } from "../storage";
-import { delay, initialShop, loadShop } from "./shared";
+import { request } from "../api";
+import { switchSession } from "./shared";
 import type { CatalogState, RootState, ThunkConfig } from "./shared";
 
 const publicProducts = (inventory: Product[]) =>
@@ -19,48 +19,31 @@ export const fetchProducts = createAsyncThunk<
   Product[],
   { mode?: string },
   ThunkConfig
->("catalog/fetch", async ({ mode }, { getState }) => {
-  await delay(350);
-  if (mode === "error")
-    throw new Error("Не удалось загрузить товары. Попробуйте ещё раз.");
-  return mode === "empty" ? [] : selectPublicProducts(getState());
-});
+>("catalog/fetch", async () => request<Product[]>("/products"));
 
 type ProductEdit = { original?: Product; updated: Product };
-
 export const saveProduct = createAsyncThunk<Product, ProductEdit, ThunkConfig>(
   "inventory/save",
-  async ({ original, updated }, { dispatch, getState, rejectWithValue }) => {
-    if (!isProduct(updated) || (original && original.id !== updated.id))
-      return rejectWithValue("Проверьте название, цену и параметры товара.");
-    if (!navigator.locks)
-      return rejectWithValue(
-        "Для сохранения товаров откройте HTTPS-версию сайта в современном браузере.",
-      );
+  async ({ original, updated }, { dispatch, rejectWithValue }) => {
     try {
-      // Serialize the comparison and write when two tabs save the same item at once.
-      return await navigator.locks.request(
-        "na-polke:product:" + updated.id,
-        () => {
-          if (getState().session !== "staff")
-            return rejectWithValue("Изменять товары может только сотрудник.");
-          if (
-            JSON.stringify(readProduct(updated.id)) !== JSON.stringify(original)
-          ) {
-            dispatch(loadShop(readShop()));
-            return rejectWithValue(
-              "Карточка изменилась в другой вкладке. Нажмите «Отмена» и снова откройте товар, чтобы внести изменения в актуальную версию.",
-            );
-          }
-          writeProduct(updated);
-          return updated;
-        },
+      return await request<Product>(
+        original ? "/products/" + original.id : "/products",
+        original ? "PUT" : "POST",
+        original ? { ...updated, original } : updated,
       );
-    } catch {
+    } catch (error) {
+      void dispatch(fetchProducts({}));
       return rejectWithValue(
-        "Браузер не сохранил товар. Разрешите запись и повторите попытку.",
+        error instanceof Error ? error.message : "Не удалось сохранить товар.",
       );
     }
+  },
+);
+export const deleteProduct = createAsyncThunk<string, string>(
+  "inventory/delete",
+  async (id) => {
+    await request<void>("/products/" + id, "DELETE");
+    return id;
   },
 );
 
@@ -72,14 +55,18 @@ function upsertProduct(inventory: Product[], product: Product) {
 
 const inventorySlice = createSlice({
   name: "inventory",
-  initialState: initialShop.inventory,
+  initialState: [] as Product[],
   reducers: {},
   extraReducers: (builder) =>
     builder
       .addCase(saveProduct.fulfilled, (state, action) =>
         upsertProduct(state, action.payload),
       )
-      .addCase(loadShop, (_, action) => action.payload.inventory),
+      .addCase(deleteProduct.fulfilled, (state, action) =>
+        state.filter((p) => p.id !== action.payload),
+      )
+      .addCase(fetchProducts.fulfilled, (_, action) => action.payload)
+      .addCase(switchSession, () => []),
 });
 
 const catalogSlice = createSlice({
@@ -94,20 +81,19 @@ const catalogSlice = createSlice({
       })
       .addCase(fetchProducts.fulfilled, (state, action) => {
         state.status = "succeeded";
-        state.items = action.payload;
-        if (action.meta.arg.mode === "empty") state.demoEmpty = true;
-        else delete state.demoEmpty;
+        state.items = publicProducts(action.payload);
       })
       .addCase(fetchProducts.rejected, (state, action) => {
         state.status = "failed";
         state.error = action.error.message || "Не удалось загрузить товары.";
       })
-      .addCase(loadShop, (state, action) => {
-        if (state.status === "succeeded" && !state.demoEmpty)
-          state.items = publicProducts(action.payload.inventory);
-      })
+      .addCase(switchSession, () => ({
+        items: [],
+        status: "idle" as const,
+        error: null,
+      }))
       .addCase(saveProduct.fulfilled, (state, action) => {
-        if (state.status !== "succeeded" || state.demoEmpty) return;
+        if (state.status !== "succeeded") return;
         upsertProduct(state.items, action.payload);
         state.items = publicProducts(state.items);
       }),
