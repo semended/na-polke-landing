@@ -1,3 +1,4 @@
+import { ChangedCheckoutNotice } from "../components/ChangedCheckoutNotice";
 import { CartRow } from "../components/CartRow";
 import { Link } from "react-router-dom";
 
@@ -15,9 +16,12 @@ export function Cart() {
   const products = useAppSelector((state) => state.inventory);
   if (!Object.keys(cart).length)
     return (
-      <Empty title="В корзине пока пусто">
-        Начните с шоколада, мармелада или необычной газировки.
-      </Empty>
+      <>
+        <ChangedCheckoutNotice />
+        <Empty title="В корзине пока пусто">
+          Начните с шоколада, мармелада или необычной газировки.
+        </Empty>
+      </>
     );
   return (
     <>
@@ -30,6 +34,7 @@ export function Cart() {
           Продолжить покупки
         </Link>
       </div>
+      <ChangedCheckoutNotice />
       <div className="split">
         <section aria-label="Товары в корзине">
           {Object.keys(cart)

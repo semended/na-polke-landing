@@ -29,7 +29,11 @@ describe("Состояние отправки заказа", () => {
     );
     const saved = ordersReducer(
       retry,
-      submitOrder.fulfilled(order, "second", customer),
+      submitOrder.fulfilled(order, "second", customer, {
+        cart: {},
+        draft: customer,
+        attempt: { storageKey: "test", key: "second" },
+      }),
     );
     expect(saved.confirmation).toBe(order.id);
     expect(saved.items).toEqual([order]);

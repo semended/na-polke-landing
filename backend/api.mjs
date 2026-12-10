@@ -89,11 +89,21 @@ export function createApi(db, env) {
     );
   });
   api.delete("/products/:id", async (c) => {
+    const id = c.req.param("id");
+    const archived = new URL(c.req.url).searchParams.get("archived");
+    if (archived !== null && archived !== "true")
+      fail(400, "Для удаления из архива укажите archived=true.");
     const deleted = await db.rows(
-      "DELETE FROM na_polke.products WHERE id=$1 RETURNING id",
-      [c.req.param("id")],
+      `DELETE FROM na_polke.products
+       WHERE id=$1 AND (NOT $2::boolean OR (data->>'archived')::boolean)
+       RETURNING id`,
+      [id, archived === "true"],
     );
-    if (!deleted.length) fail(404, "Товар не найден.");
+    if (!deleted.length) {
+      if (archived && (await productById(db, id)))
+        fail(409, "Товар уже восстановлен из архива и остался в каталоге.");
+      fail(404, "Товар не найден.");
+    }
     return c.body(null, 204);
   });
   api.use("/orders/*", async (c, next) => {

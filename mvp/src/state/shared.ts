@@ -1,9 +1,12 @@
 import { createAction } from "@reduxjs/toolkit";
 import type { Cart, Checkout, Order, Product, Session } from "../domain";
-import { readTab } from "../storage";
+import { readTab, type CheckoutDraft } from "../storage";
 
 export const initialTab = readTab();
 export const switchSession = createAction<Session>("session/switched");
+
+export const restoreCheckout = createAction<CheckoutDraft>("checkout/restored");
+export const expireSession = createAction("session/expired");
 
 export interface CatalogState {
   items: Product[];
@@ -17,6 +20,7 @@ export interface OrdersState {
   error: string | null;
   confirmation: string | null;
   requestId?: string;
+  checkoutChanged?: boolean;
 }
 
 export interface RootState {

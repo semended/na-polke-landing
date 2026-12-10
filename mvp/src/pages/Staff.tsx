@@ -94,10 +94,15 @@ function StaffWorkspace() {
                         await dispatch(deleteProduct(product.id)).unwrap();
                         setEditing(null);
                         setNotice("Товар удалён.");
-                      } catch {
-                        setNotice(
-                          "Товар удалить не удалось. Повторите попытку.",
-                        );
+                      } catch (error) {
+                        if (typeof error === "string") {
+                          setEditing(null);
+                          setNotice(error);
+                        } else {
+                          setNotice(
+                            "Товар удалить не удалось. Повторите попытку.",
+                          );
+                        }
                       } finally {
                         setDeleting(false);
                       }

@@ -4,7 +4,7 @@ import {
   createSlice,
 } from "@reduxjs/toolkit";
 import type { Product } from "../domain";
-import { request } from "../api";
+import { ApiError, request } from "../api";
 import { switchSession } from "./shared";
 import type { CatalogState, RootState, ThunkConfig } from "./shared";
 
@@ -39,11 +39,19 @@ export const saveProduct = createAsyncThunk<Product, ProductEdit, ThunkConfig>(
     }
   },
 );
-export const deleteProduct = createAsyncThunk<string, string>(
+export const deleteProduct = createAsyncThunk<string, string, ThunkConfig>(
   "inventory/delete",
-  async (id) => {
-    await request<void>("/products/" + id, "DELETE");
-    return id;
+  async (id, { dispatch, rejectWithValue }) => {
+    try {
+      await request<void>("/products/" + id + "?archived=true", "DELETE");
+      return id;
+    } catch (error) {
+      if (error instanceof ApiError && [404, 409].includes(error.status)) {
+        void dispatch(fetchProducts({}));
+        return rejectWithValue(error.message);
+      }
+      throw error;
+    }
   },
 );
 

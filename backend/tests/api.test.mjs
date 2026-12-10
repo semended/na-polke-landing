@@ -137,6 +137,38 @@ test("Сотрудник создаёт, читает, обновляет и у�
   assert.ok(!(await read("/products")).some(({ id }) => id === item.id));
 });
 
+test("Удаление из открытого архива сохраняет товар, восстановленный другим сотрудником", async () => {
+  const first = await login("staff");
+  const second = await login("staff");
+  const item = { ...product("restored-chocolate"), archived: true };
+  const path = "/products/" + item.id;
+  const archiveDelete = path + "?archived=true";
+  assert.equal((await request("POST", "/products", item, first)).status, 201);
+  const opened = await read(path, first);
+  assert.equal(opened.archived, true);
+  const restored = { ...opened, archived: false };
+  assert.equal((await request("PUT", path, restored, second)).status, 200);
+
+  const stale = await request("DELETE", archiveDelete, undefined, first);
+  assert.equal(stale.status, 409);
+  assert.match((await stale.json()).error, /восстановлен из архива/);
+  assert.equal(
+    (await request("DELETE", path + "?archived=false", undefined, first)).status,
+    400,
+  );
+  assert.deepEqual(await read(path), restored);
+
+  assert.equal((await request("PUT", path, opened, second)).status, 200);
+  assert.equal(
+    (await request("DELETE", archiveDelete, undefined, first)).status,
+    204,
+  );
+  assert.equal(
+    (await request("DELETE", archiveDelete, undefined, first)).status,
+    404,
+  );
+});
+
 test("Неверные цена, телефон и количество отклоняются без записи", async () => {
   const staff = await login("staff");
   const guest = await login("guest");

@@ -33,6 +33,7 @@ export default function App() {
   const location = useLocation();
   const main = useRef<HTMLElement>(null);
   const [toast, setToast] = useState("");
+  const [sessionExpired, setSessionExpired] = useState(false);
   const [storageError, setStorageError] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => {
@@ -46,9 +47,12 @@ export default function App() {
   }, [location.pathname]);
   useEffect(() => {
     const fail = () => setStorageError(true);
+    const expired = () => setSessionExpired(true);
+    window.addEventListener("session-expired", expired);
     window.addEventListener("storage-unavailable", fail);
     return () => {
       window.removeEventListener("storage-unavailable", fail);
+      window.removeEventListener("session-expired", expired);
       clearTimeout(timer.current);
     };
   }, []);
@@ -77,6 +81,14 @@ export default function App() {
         К содержимому
       </a>
       <ShopHeader count={count} total={total} session={session} />
+      {sessionExpired && session === "guest" && (
+        <div className="storage-warning" role="status">
+          Сеанс завершён.{" "}
+          <Link to="/account" onClick={() => setSessionExpired(false)}>
+            Войти снова
+          </Link>
+        </div>
+      )}
       {storageError ? (
         <div className="storage-warning" role="alert">
           Браузер не разрешает сохранять данные. Изменения могут потеряться

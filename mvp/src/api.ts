@@ -13,8 +13,12 @@ export class ApiError extends Error {
   }
 }
 
+export function getSessionToken() {
+  return sessionStorage.getItem(tokenKey);
+}
+
 export function hasToken() {
-  return Boolean(sessionStorage.getItem(tokenKey));
+  return Boolean(getSessionToken());
 }
 
 export async function request<T>(
@@ -23,7 +27,7 @@ export async function request<T>(
   body?: unknown,
   extra?: HeadersInit,
 ): Promise<T> {
-  const token = sessionStorage.getItem(tokenKey);
+  const token = getSessionToken();
   const headers = new Headers(extra);
   if (body !== undefined) headers.set("Content-Type", "application/json");
   if (publicKey) headers.set("apikey", publicKey);
@@ -64,16 +68,24 @@ export async function request<T>(
   return response.status === 204 ? (undefined as T) : response.json();
 }
 
+let sessionChange = 0;
+
 export async function openSession(profile: Session, password = "") {
+  const change = ++sessionChange;
+  function assertCurrent() {
+    if (change !== sessionChange) throw new Error("Выбран другой профиль.");
+  }
   const session = await request<{ token: string; profile: Session }>(
     "/session",
     "POST",
     { profile, password },
   );
+  assertCurrent();
   if (hasToken())
     await request("/session", "DELETE").catch((error) => {
       if (!(error instanceof ApiError && error.status === 401)) throw error;
     });
+  assertCurrent();
   sessionStorage.setItem(tokenKey, session.token);
   return session.profile;
 }

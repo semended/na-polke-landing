@@ -8,11 +8,13 @@ import {
 } from "@reduxjs/toolkit";
 import { useDispatch, useSelector } from "react-redux";
 import { canBuy, cartTotal, type Checkout, type Session } from "./domain";
-import { emptyDraft, writeTab } from "./storage";
+import { emptyDraft, suspendCheckout, writeTab } from "./storage";
 import { catalogReducer, inventoryReducer } from "./state/catalog";
-import { ordersReducer, submitOrder } from "./state/orders";
+import { forgetOrderAttempt, ordersReducer, submitOrder } from "./state/orders";
 import {
   initialTab,
+  restoreCheckout,
+  expireSession,
   switchSession,
   tabState,
   type RootState,
@@ -48,8 +50,8 @@ const cartSlice = createSlice({
   },
   extraReducers: (builder) =>
     builder
-      .addCase(switchSession, () => ({}))
-      .addCase(submitOrder.fulfilled, () => ({})),
+      .addCase(restoreCheckout, (_, action) => action.payload.cart)
+      .addCase(switchSession, () => ({})),
 });
 
 export const { addItem, decreaseItem, removeItem } = cartSlice.actions;
@@ -62,7 +64,7 @@ const draftSlice = createSlice({
   },
   extraReducers: (builder) =>
     builder
-      .addCase(submitOrder.fulfilled, () => emptyDraft)
+      .addCase(restoreCheckout, (_, action) => action.payload.draft)
       .addCase(switchSession, () => emptyDraft),
 });
 
@@ -83,8 +85,29 @@ const rootReducer = (
   state: RootState | undefined,
   action: UnknownAction,
 ): RootState => {
+  if (state && expireSession.match(action)) {
+    const guest = reducers(state, switchSession("guest"));
+    return state.session === "guest"
+      ? { ...guest, cart: state.cart, draft: state.draft }
+      : guest;
+  }
   if (state && switchSession.match(action) && action.payload === state.session)
     return state;
+  if (state && submitOrder.fulfilled.match(action)) {
+    if (state.orders.requestId !== action.meta.requestId) return state;
+    const completed = reducers(state, action);
+    if (state.cart !== action.meta.cart || state.draft !== action.meta.draft)
+      return {
+        ...completed,
+        orders: { ...completed.orders, checkoutChanged: true },
+      };
+    return {
+      ...completed,
+      cart: {},
+      draft: emptyDraft,
+      orders: { ...completed.orders, checkoutChanged: false },
+    };
+  }
   if (state && addItem.match(action)) {
     const product = state.inventory.find((item) => item.id === action.payload);
     if (!product || !canBuy(product)) return state;
@@ -105,6 +128,8 @@ const persistTab: Middleware<object, RootState> =
     ) {
       try {
         writeTab(tabState(after));
+        if (submitOrder.fulfilled.match(action))
+          forgetOrderAttempt(action.meta.attempt);
       } catch {
         window.dispatchEvent(new Event("storage-unavailable"));
       }
@@ -116,9 +141,11 @@ export const store = configureStore({
   reducer: rootReducer,
   middleware: (defaults) => defaults().concat(persistTab),
 });
-window.addEventListener("session-expired", () =>
-  store.dispatch(switchSession("guest")),
-);
+window.addEventListener("session-expired", () => {
+  const state = store.getState();
+  suspendCheckout(state.session, state);
+  store.dispatch(expireSession());
+});
 
 export type AppDispatch = typeof store.dispatch;
 export const useAppDispatch = useDispatch.withTypes<AppDispatch>();

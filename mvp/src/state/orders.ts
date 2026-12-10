@@ -3,10 +3,22 @@ import {
   createSelector,
   createSlice,
 } from "@reduxjs/toolkit";
-import { validateCheckout, type Order, type Checkout } from "../domain";
-import { request, openSession, hasToken, ApiError } from "../api";
+import {
+  validateCheckout,
+  type Cart,
+  type Order,
+  type Checkout,
+} from "../domain";
+import {
+  request,
+  openSession,
+  hasToken,
+  getSessionToken,
+  ApiError,
+} from "../api";
 import { fetchProducts } from "./catalog";
-import { initialTab, switchSession } from "./shared";
+import { readSuspendedCheckout, clearSuspendedCheckout } from "../storage";
+import { initialTab, restoreCheckout, switchSession } from "./shared";
 import type { OrdersState, RootState, ThunkConfig } from "./shared";
 
 export const fetchOrders = createAsyncThunk<Order[], void, ThunkConfig>(
@@ -22,14 +34,58 @@ export const loginProfile = createAsyncThunk(
   ) => {
     const profile = await openSession(input.profile, input.password);
     dispatch(switchSession(profile));
+    const saved = readSuspendedCheckout(profile);
+    if (saved) {
+      dispatch(restoreCheckout(saved));
+      clearSuspendedCheckout(profile);
+    }
     return profile;
   },
 );
 
-let pendingReceipt: { basket: string; key: string } | undefined;
-export const submitOrder = createAsyncThunk<Order, Checkout, ThunkConfig>(
+type OrderAttempt = { storageKey: string; key: string };
+type SubmissionMeta = { cart: Cart; draft: Checkout; attempt: OrderAttempt };
+
+async function orderAttempt(
+  owner: string,
+  basket: string,
+): Promise<OrderAttempt> {
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(JSON.stringify([owner, basket])),
+  );
+  const fingerprint = Array.from(new Uint8Array(digest), (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("");
+  const storageKey = "na-polke:pending-order:" + fingerprint;
+  try {
+    const existing = sessionStorage.getItem(storageKey);
+    if (existing) return { storageKey, key: existing };
+    const key = crypto.randomUUID();
+    sessionStorage.setItem(storageKey, key);
+    return { storageKey, key };
+  } catch {
+    throw new Error(
+      "Разрешите сохранение данных в этой вкладке, чтобы безопасно отправить заказ повторно.",
+    );
+  }
+}
+
+export function forgetOrderAttempt({ storageKey, key }: OrderAttempt) {
+  if (sessionStorage.getItem(storageKey) === key)
+    sessionStorage.removeItem(storageKey);
+}
+
+export const submitOrder = createAsyncThunk<
+  Order,
+  Checkout,
+  ThunkConfig & { fulfilledMeta: SubmissionMeta }
+>(
   "orders/submit",
-  async (customer, { getState, dispatch, rejectWithValue }) => {
+  async (
+    customer,
+    { getState, dispatch, requestId, rejectWithValue, fulfillWithValue },
+  ) => {
     const state = getState();
     if (Object.keys(validateCheckout(customer)).length)
       return rejectWithValue("Проверьте контактные данные.");
@@ -43,15 +99,30 @@ export const submitOrder = createAsyncThunk<Order, Checkout, ThunkConfig>(
       return rejectWithValue("Проверьте наличие товаров.");
     const body = { customer, items };
     try {
-      if (!hasToken()) await openSession("guest");
-      const basket = JSON.stringify([state.session, body]);
-      if (pendingReceipt?.basket !== basket)
-        pendingReceipt = { basket, key: crypto.randomUUID() };
+      if (!hasToken() && state.session === "guest") await openSession("guest");
+      const token = getSessionToken();
+      if (!token) return rejectWithValue("Войдите в профиль ещё раз.");
+      const owner = state.session === "guest" ? token : state.session;
+      const basket = JSON.stringify([
+        customer.name,
+        customer.phone,
+        customer.comment,
+        [...items].sort((a, b) => a.id.localeCompare(b.id)),
+      ]);
+      const attempt = await orderAttempt(owner, basket);
+      if (
+        getState().orders.requestId !== requestId ||
+        getSessionToken() !== token
+      )
+        return rejectWithValue("Сеанс изменился. Проверьте корзину.");
       const order = await request<Order>("/orders", "POST", body, {
-        "Idempotency-Key": pendingReceipt.key,
+        "Idempotency-Key": attempt.key,
       });
-      pendingReceipt = undefined;
-      return order;
+      return fulfillWithValue(order, {
+        cart: state.cart,
+        draft: state.draft,
+        attempt,
+      });
     } catch (error) {
       if (error instanceof ApiError && error.status === 409)
         await dispatch(fetchProducts({}));
@@ -79,6 +150,7 @@ const ordersSlice = createSlice({
       })
       .addCase(switchSession, (state) => {
         state.items = [];
+        delete state.checkoutChanged;
         state.confirmation = null;
         state.status = "idle";
         state.error = null;
@@ -90,7 +162,11 @@ const ordersSlice = createSlice({
         state.requestId = action.meta.requestId;
       })
       .addCase(submitOrder.fulfilled, (state, action) => {
-        state.items.unshift(action.payload);
+        if (state.requestId !== action.meta.requestId) return;
+        state.items = [
+          action.payload,
+          ...state.items.filter((order) => order.id !== action.payload.id),
+        ];
         state.status = "idle";
         state.confirmation = action.payload.id;
         delete state.requestId;

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   type Checkout as CheckoutData,
@@ -13,12 +13,14 @@ import {
   submitOrder,
 } from "../store";
 import { Empty, Summary } from "../components/Shared";
+import { ChangedCheckoutNotice } from "../components/ChangedCheckoutNotice";
 import { CheckoutItems } from "../components/CheckoutItems";
 import { CheckoutContactForm } from "../components/CheckoutContactForm";
 
 export function Checkout() {
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
+  const [submittedId, setSubmittedId] = useState<string>();
   const cart = useAppSelector((s) => s.cart);
   const draft = useAppSelector((s) => s.draft);
   const order = useAppSelector((s) => s.orders);
@@ -37,6 +39,14 @@ export function Checkout() {
   >({});
   const unavailable = useAppSelector(selectHasUnavailableItem);
   const busy = order.status === "loading";
+  useEffect(() => {
+    if (
+      submittedId &&
+      order.confirmation === submittedId &&
+      !order.checkoutChanged
+    )
+      navigate(`/orders/${submittedId}`);
+  }, [submittedId, order.confirmation, order.checkoutChanged, navigate]);
   if (!Object.keys(cart).length)
     return (
       <Empty title="Сначала выберите товары">
@@ -70,8 +80,7 @@ export function Checkout() {
       return;
     }
     const result = await dispatch(submitOrder(draft));
-    if (submitOrder.fulfilled.match(result))
-      navigate(`/orders/${result.payload.id}`);
+    if (submitOrder.fulfilled.match(result)) setSubmittedId(result.payload.id);
   }
   return (
     <>
@@ -87,6 +96,7 @@ export function Checkout() {
           </Link>
         ) : null}
       </div>
+      <ChangedCheckoutNotice />
       <div className="split">
         <CheckoutContactForm
           draft={draft}
