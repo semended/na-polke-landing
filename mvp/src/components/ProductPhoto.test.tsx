@@ -26,6 +26,14 @@ describe("ProductPhoto", () => {
     expect(screen.getByText("Фото пока нет")).toBeVisible();
   });
 
+  it("honors removal of a bundled product photo", () => {
+    render(
+      <ProductPhoto product={{ id: "haribo", name: "Haribo", photo: null }} />,
+    );
+    expect(screen.queryByRole("img")).not.toBeInTheDocument();
+    expect(screen.getByText("Фото пока нет")).toBeVisible();
+  });
+
   it("shows a placeholder for a newly added product with no photo", () => {
     render(
       <ProductPhoto product={{ id: "staff-created", name: "Мармелад" }} />,

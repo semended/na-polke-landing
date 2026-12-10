@@ -1,7 +1,9 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import { Buffer } from "node:buffer";
 import { isDeepStrictEqual } from "node:util";
 import { canBuy, normalizePhone, validateCheckout } from "../mvp/src/domain.ts";
 import { categories } from "../mvp/src/products.ts";
+import { photoHashPattern, maxPhotoBytes, photoMime } from "./photos.mjs";
 
 export function fail(status, message) {
   throw Object.assign(new Error(message), { status });
@@ -17,6 +19,27 @@ export async function productById(db, id) {
 
 const shortText = (value, limit) =>
   typeof value === "string" && value.length <= limit;
+
+async function savePhoto(db, upload) {
+  const match =
+    typeof upload === "string" &&
+    /^data:(image\/(?:webp|png));base64,/.exec(upload);
+  if (!match) fail(400, "Выберите фото в формате WebP или PNG.");
+  const encoded = upload.slice(match[0].length);
+  if (encoded.length > 4 * Math.ceil(maxPhotoBytes / 3))
+    fail(413, "Размер фото превышает 220 КиБ.");
+  const data = Buffer.from(encoded, "base64");
+  if (data.length > maxPhotoBytes) fail(413, "Размер фото превышает 220 КиБ.");
+  if (data.toString("base64") !== encoded || photoMime(data) !== match[1])
+    fail(400, "Файл фотографии повреждён или имеет другой формат.");
+  const hash = createHash("sha256").update(data).digest("hex");
+  await db.rows(
+    "INSERT INTO na_polke.product_photos(hash,data) VALUES ($1,$2) ON CONFLICT (hash) DO NOTHING",
+    [hash, data],
+  );
+  return hash;
+}
+
 export async function saveProduct(db, input, id, original) {
   const p = input ?? {};
   if (
@@ -24,6 +47,12 @@ export async function saveProduct(db, input, id, original) {
     !/^[a-z0-9][a-z0-9-]{0,95}$/.test(p.id) ||
     Object.hasOwn(Object.prototype, p.id) ||
     (id && p.id !== id) ||
+    (p.imageId !== undefined &&
+      (typeof p.imageId !== "string" ||
+        !/^[a-z0-9][a-z0-9-]{0,95}$/.test(p.imageId))) ||
+    (p.photo !== undefined &&
+      p.photo !== null &&
+      (typeof p.photo !== "string" || !photoHashPattern.test(p.photo))) ||
     !shortText(p.name, 120) ||
     !p.name.trim() ||
     !shortText(p.size, 60) ||
@@ -62,6 +91,22 @@ export async function saveProduct(db, input, id, original) {
     available: p.available ?? true,
     archived: p.archived ?? false,
   };
+  const imageId = p.imageId ?? current?.imageId;
+  if (imageId !== undefined) product.imageId = imageId;
+  if (p.photoUpload !== undefined) {
+    product.photo = await savePhoto(db, p.photoUpload);
+  } else if (p.photo !== undefined) {
+    if (p.photo !== null && p.photo !== current?.photo) {
+      const rows = await db.rows(
+        "SELECT 1 FROM na_polke.product_photos WHERE hash=$1",
+        [p.photo],
+      );
+      if (!rows.length) fail(400, "Фото не найдено. Выберите файл ещё раз.");
+    }
+    product.photo = p.photo;
+  } else if (current?.photo !== undefined) {
+    product.photo = current.photo;
+  }
   if (id)
     await db.rows("UPDATE na_polke.products SET data=$2::text::jsonb WHERE id=$1", [
       id,

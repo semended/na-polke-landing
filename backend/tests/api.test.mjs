@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import { once } from "node:events";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { request as httpRequest } from "node:http";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -109,6 +111,193 @@ async function read(path, token) {
   assert.equal(response.status, 200, path);
   return response.json();
 }
+
+async function photoFile(relativePath, mime) {
+  const bytes = await readFile(new URL(relativePath, import.meta.url));
+  const hash = createHash("sha256").update(bytes).digest("hex");
+  return {
+    bytes,
+    hash,
+    upload: `data:${mime};base64,${bytes.toString("base64")}`,
+  };
+}
+
+test("Загрузка, замена PNG, удаление и снимок фото заказа переживают перезапуск", async () => {
+  const staff = await login("staff");
+  const first = await photoFile(
+    "../../mvp/public/products/haribo.webp",
+    "image/webp",
+  );
+  const second = await photoFile("../../assets/fanta.png", "image/png");
+  const item = { ...product("photo-chocolate"), imageId: "marabou" };
+  const path = "/products/" + item.id;
+  const create = await request(
+    "POST",
+    "/products",
+    { ...item, photoUpload: first.upload },
+    staff,
+  );
+  assert.equal(create.status, 201);
+  const saved = await create.json();
+  assert.equal(saved.photo, first.hash);
+  assert.equal(saved.photoUpload, undefined);
+  const shared = await request(
+    "POST",
+    "/products",
+    {
+      ...product("photo-chocolate-second"),
+      photoUpload: first.upload,
+    },
+    staff,
+  );
+  assert.equal(shared.status, 201);
+  assert.equal((await shared.json()).photo, first.hash);
+
+  const order = await request(
+    "POST",
+    "/orders",
+    {
+      customer: { name: "Анна", phone: "+79000000000", comment: "" },
+      items: [{ id: item.id, price: item.price, quantity: 1 }],
+    },
+    await login("anna"),
+  );
+  assert.equal(order.status, 201);
+  const orderPath = "/orders/" + (await order.json()).id;
+
+  const legacyEdit = { ...product(item.id), price: 199 };
+  assert.equal((await request("PUT", path, legacyEdit, staff)).status, 200);
+  const unchanged = await read(path);
+  assert.equal(unchanged.imageId, "marabou");
+  assert.equal(unchanged.photo, first.hash);
+  const replacement = await request(
+    "PUT",
+    path,
+    {
+      ...unchanged,
+      original: unchanged,
+      photoUpload: second.upload,
+    },
+    staff,
+  );
+  assert.equal(replacement.status, 200);
+  assert.equal((await replacement.json()).photo, second.hash);
+  await stopServer();
+  await startServer();
+  assert.equal((await read(path)).photo, second.hash);
+  for (const [file, mime] of [
+    [first, "image/webp"],
+    [second, "image/png"],
+  ]) {
+    const response = await request("GET", "/photos/" + file.hash);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("content-type"), mime);
+    assert.match(
+      response.headers.get("cache-control"),
+      /public, max-age=31536000, immutable/,
+    );
+    assert.equal(response.headers.get("x-content-type-options"), "nosniff");
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()), file.bytes);
+  }
+  const current = await read(path);
+  const removed = await request(
+    "PUT",
+    path,
+    { ...current, original: current, photo: null },
+    staff,
+  );
+  assert.equal(removed.status, 200);
+  assert.equal((await read(path)).photo, null);
+  assert.equal(
+    (await read(orderPath, staff)).items[0].product.photo,
+    first.hash,
+  );
+  assert.equal((await request("GET", "/photos/" + first.hash)).status, 200);
+});
+
+test("Ошибка, конфликт и прерванная загрузка не записывают фото и не меняют карточку", async () => {
+  const staff = await login("staff");
+  const candidate = await photoFile(
+    "../../mvp/public/products/skittles.webp",
+    "image/webp",
+  );
+  const item = product("photo-errors");
+  const path = "/products/" + item.id;
+  assert.equal((await request("POST", "/products", item, staff)).status, 201);
+  const original = await read(path);
+  const edited = await request("PUT", path, { ...original, price: 180 }, staff);
+  assert.equal(edited.status, 200);
+  const current = await edited.json();
+  const update = { ...current, photoUpload: candidate.upload };
+  const stale = await request("PUT", path, { ...update, original }, staff);
+  assert.equal(stale.status, 409);
+  for (const token of [undefined, await login("anna")]) {
+    assert.equal(
+      (await request("PUT", path, update, token)).status,
+      token ? 403 : 401,
+    );
+  }
+  const damagedPng = await readFile(new URL("../../assets/fanta.png", import.meta.url));
+  damagedPng[damagedPng.length - 1] ^= 1;
+  for (const photoUpload of [
+    "data:image/webp;base64,bm90LWFuLWltYWdl",
+    "data:image/png;base64," + damagedPng.toString("base64"),
+    candidate.upload.replace("image/webp", "image/png"),
+    "data:image/webp;base64," +
+      candidate.bytes.subarray(0, 32).toString("base64"),
+    candidate.upload + "!",
+  ]) {
+    assert.equal(
+      (await request("PUT", path, { ...current, photoUpload }, staff)).status,
+      400,
+    );
+  }
+  const oversized = Buffer.alloc(220 * 1024 + 1).toString("base64");
+  assert.equal(
+    (
+      await request(
+        "PUT",
+        path,
+        { ...current, photoUpload: "data:image/png;base64," + oversized },
+        staff,
+      )
+    ).status,
+    413,
+  );
+  assert.equal(
+    (
+      await request("POST", "/session", {
+        profile: "guest",
+        extra: "x".repeat(65536),
+      })
+    ).status,
+    413,
+  );
+  assert.equal(
+    (await request("PUT", path, { ...current, photo: candidate.hash }, staff))
+      .status,
+    400,
+  );
+
+  const body = JSON.stringify(update);
+  const partial = httpRequest(`http://127.0.0.1:${port}/api${path}`, {
+    method: "PUT",
+    headers: {
+      Authorization: "Bearer " + staff,
+      "Content-Type": "application/json",
+      "Content-Length": Buffer.byteLength(body),
+    },
+  });
+  partial.on("error", () => {});
+  await new Promise((resolve, reject) =>
+    partial.write(body.slice(0, -5), (error) =>
+      error ? reject(error) : resolve(),
+    ),
+  );
+  partial.destroy();
+  assert.deepEqual(await read(path), current);
+  assert.equal((await request("GET", "/photos/" + candidate.hash)).status, 404);
+});
 
 test("Облачный клиент передаёт сеанс магазина отдельно от ключа шлюза", async () => {
   const token = await login("guest");

@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { Product } from "../domain";
+import { fetchProductPhoto } from "../api";
 import { photoSizes, photoUrl } from "../productPhotos";
 
 type Props = {
-  product: Pick<Product, "id" | "name" | "imageId">;
+  product: Pick<Product, "id" | "name" | "imageId" | "photo">;
   sizes?: string;
   eager?: boolean;
   className?: string;
@@ -18,7 +19,17 @@ export function ProductPhoto({
   const id = product.imageId ?? product.id;
   const size = photoSizes.get(id);
   const [failedId, setFailedId] = useState<string>();
-  if (!size || failedId === id)
+  if (product.photo) {
+    return (
+      <UploadedPhoto
+        key={product.photo}
+        hash={product.photo}
+        name={product.name}
+        className={className}
+      />
+    );
+  }
+  if (product.photo === null || !size || failedId === id)
     return <span className="photo-placeholder">Фото пока нет</span>;
 
   const [width, height] = size;
@@ -34,6 +45,47 @@ export function ProductPhoto({
       loading={eager ? "eager" : "lazy"}
       decoding="async"
       onError={() => setFailedId(id)}
+    />
+  );
+}
+
+function UploadedPhoto({
+  hash,
+  name,
+  className,
+}: {
+  hash: string;
+  name: string;
+  className?: string;
+}) {
+  const [src, setSrc] = useState<string>();
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    let url: string | undefined;
+    fetchProductPhoto(hash, controller.signal)
+      .then((blob) => {
+        if (controller.signal.aborted) return;
+        url = URL.createObjectURL(blob);
+        setSrc(url);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setFailed(true);
+      });
+    return () => {
+      controller.abort();
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [hash]);
+  if (failed) return <span className="photo-placeholder">Фото недоступно</span>;
+  if (!src) return <span className="photo-placeholder">Загрузка фото…</span>;
+  return (
+    <img
+      className={className}
+      src={src}
+      alt={name}
+      decoding="async"
+      onError={() => setFailed(true)}
     />
   );
 }

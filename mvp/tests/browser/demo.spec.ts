@@ -343,3 +343,107 @@ test("200 товаров, поиск по всему каталогу и пок�
     ).toBeVisible();
   }
 });
+
+test("сотрудник управляет фото товара, покупатель видит сохранённое изображение после перезагрузки", async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  const name = "Шоколад для проверки фотографии";
+  const edit = page.getByRole("button", { name: "Редактировать " + name });
+  const save = page.getByRole("button", { name: "Сохранить товар" });
+  const buyer = await browser.newPage({ baseURL });
+  let id: string | undefined;
+
+  async function upload(button: string, filename: string) {
+    const [chooser] = await Promise.all([
+      page.waitForEvent("filechooser"),
+      page.getByRole("button", { name: button, exact: true }).click(),
+    ]);
+    await chooser.setFiles("public/products/" + filename + ".webp");
+    await expect(
+      page.getByRole("img", { name: "Предпросмотр нового фото" }),
+    ).toBeVisible();
+  }
+
+  async function expectBuyerPhoto(ratio: number) {
+    const image = buyer.getByRole("img", { name, exact: true });
+    await expect(image).toBeVisible();
+    await expect
+      .poll(() =>
+        image.evaluate(
+          (node: HTMLImageElement) => node.naturalWidth / node.naturalHeight,
+        ),
+      )
+      .toBeCloseTo(ratio, 2);
+  }
+
+  try {
+    await page.goto("./");
+    await page.getByRole("link", { name: "Вход для сотрудника" }).click();
+    await page.getByLabel("Пароль").fill("stage4-test-staff");
+    await page.getByRole("button", { name: "Войти как сотрудник" }).click();
+    await page.getByRole("button", { name: "Добавить товар" }).click();
+    await page.getByLabel("Название").fill(name);
+    await page.getByLabel("Фасовка").fill("100 г");
+    await page.getByLabel("Цена, ₽").fill("150");
+    await upload("Выбрать фото", "haribo");
+
+    const [created] = await Promise.all([
+      page.waitForResponse(
+        (response) =>
+          response.request().method() === "POST" &&
+          new URL(response.url()).pathname.endsWith("/products"),
+      ),
+      save.click(),
+    ]);
+    expect(created.status()).toBe(201);
+    id = (await created.json()).id;
+    await expect(edit).toBeVisible();
+
+    await buyer.goto("./");
+    await buyer.getByRole("textbox", { name: /поиск/i }).fill(name);
+    await expectBuyerPhoto(408 / 554);
+    await buyer.getByRole("link", { name, exact: true }).click();
+    await buyer.reload();
+    await expectBuyerPhoto(408 / 554);
+
+    await edit.click();
+    await upload("Заменить фото", "maltesers");
+    await save.click();
+    await expect(edit).toBeVisible();
+    await buyer.reload();
+    await expectBuyerPhoto(298 / 347);
+
+    await edit.click();
+    await page.getByRole("button", { name: "Удалить фото" }).click();
+    await page.getByRole("button", { name: "Отмена", exact: true }).click();
+    await expect(edit).toBeVisible();
+    await buyer.reload();
+    await expectBuyerPhoto(298 / 347);
+
+    await edit.click();
+    await page.getByRole("button", { name: "Удалить фото" }).click();
+    await save.click();
+    await expect(edit).toBeVisible();
+    await buyer.reload();
+    await expect(
+      buyer.getByRole("heading", { name, exact: true }),
+    ).toBeVisible();
+    await expect(
+      buyer.getByText("Фото пока нет", { exact: true }),
+    ).toBeVisible();
+    await expect(buyer.getByRole("img", { name, exact: true })).toHaveCount(0);
+  } finally {
+    await buyer.close();
+    if (id) {
+      const token = await page.evaluate(() =>
+        sessionStorage.getItem("na-polke:api-token"),
+      );
+      const cleanup = await page.request.delete("/api/products/" + id, {
+        headers: { Authorization: "Bearer " + token },
+      });
+      expect(cleanup.status()).toBe(204);
+    }
+  }
+});

@@ -8,6 +8,8 @@ export interface Product {
   description: string;
   tone: string;
   imageId?: string;
+  /** Uploaded image hash; null explicitly hides a bundled photo. */
+  photo?: string | null;
   available?: boolean;
   archived?: boolean;
 }

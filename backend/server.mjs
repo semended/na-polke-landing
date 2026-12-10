@@ -21,13 +21,16 @@ const db = local
         local.transaction((tx) => work({ rows: rows(tx) })),
     }
   : connect(process.env.DATABASE_URL);
-if (local)
-  await local.exec(
-    await readFile(
-      new URL("../supabase/migrations/202612090001_shop.sql", import.meta.url),
-      "utf8",
-    ),
-  );
+if (local) {
+  const migrations = [
+    "202612090001_shop.sql",
+    "202612100001_product_photos.sql",
+  ];
+  for (const file of migrations) {
+    const url = new URL("../supabase/migrations/" + file, import.meta.url);
+    await local.exec(await readFile(url, "utf8"));
+  }
+}
 await seed(db);
 const env = (name) => process.env[name];
 const app = new Hono().route("/api", createApi(db, env));

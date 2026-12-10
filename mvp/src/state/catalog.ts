@@ -21,15 +21,19 @@ export const fetchProducts = createAsyncThunk<
   ThunkConfig
 >("catalog/fetch", async () => request<Product[]>("/products"));
 
-type ProductEdit = { original?: Product; updated: Product };
+export type ProductEdit = {
+  original?: Product;
+  updated: Product;
+  photoUpload?: string;
+};
 export const saveProduct = createAsyncThunk<Product, ProductEdit, ThunkConfig>(
   "inventory/save",
-  async ({ original, updated }, { dispatch, rejectWithValue }) => {
+  async ({ original, updated, photoUpload }, { dispatch, rejectWithValue }) => {
     try {
       return await request<Product>(
         original ? "/products/" + original.id : "/products",
         original ? "PUT" : "POST",
-        original ? { ...updated, original } : updated,
+        { ...updated, original, photoUpload },
       );
     } catch (error) {
       void dispatch(fetchProducts({}));

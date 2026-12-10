@@ -4,6 +4,16 @@ const base = (import.meta.env.VITE_API_URL || "/api").replace(/\/$/, "");
 const publicKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
 const tokenKey = "na-polke:api-token";
 
+// Image requests use the public gateway key. They never need a shopper session.
+export async function fetchProductPhoto(hash: string, signal: AbortSignal) {
+  const response = await fetch(base + "/photos/" + encodeURIComponent(hash), {
+    headers: publicKey ? { apikey: publicKey } : undefined,
+    signal,
+  });
+  if (!response.ok) throw new Error("Не удалось загрузить фото.");
+  return response.blob();
+}
+
 export class ApiError extends Error {
   constructor(
     public status: number,

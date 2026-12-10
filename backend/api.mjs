@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { createOrder, fail, productById, saveProduct } from "./shop.mjs";
 import { identify, login } from "./session.mjs";
+import { photoHashPattern, photoMime, maxPhotoBytes } from "./photos.mjs";
 
 export function createApi(db, env) {
   const api = new Hono();
@@ -27,16 +28,38 @@ export function createApi(db, env) {
     }
     await next();
   });
-  api.use(
-    "*",
+  const limit = (maxSize) =>
     bodyLimit({
-      maxSize: 65536,
+      maxSize,
       onError: (c) => c.json({ error: "Слишком большой запрос." }, 413),
-    }),
-  );
+    });
+  const normalBodyLimit = limit(65536);
+  const productBodyLimit = limit(65536 + 4 * Math.ceil(maxPhotoBytes / 3));
+  const allowPhotoUpload = (c, next) => {
+    c.set("bodyLimit", productBodyLimit);
+    return next();
+  };
+  api.post("/products", allowPhotoUpload);
+  api.put("/products/:id", allowPhotoUpload);
+  api.use("*", (c, next) => (c.get("bodyLimit") ?? normalBodyLimit)(c, next));
   api.get("/health", async (c) => {
     await db.rows("SELECT 1 FROM na_polke.settings LIMIT 1");
     return c.json({ status: "ok" });
+  });
+  api.get("/photos/:hash", async (c) => {
+    const hash = c.req.param("hash");
+    if (!photoHashPattern.test(hash)) fail(404, "Фото не найдено.");
+    const [photo] = await db.rows(
+      "SELECT data FROM na_polke.product_photos WHERE hash=$1",
+      [hash],
+    );
+    if (!photo) fail(404, "Фото не найдено.");
+    const mime = photoMime(photo.data);
+    if (!mime) fail(404, "Фото не найдено.");
+    c.header("Content-Type", mime);
+    c.header("X-Content-Type-Options", "nosniff");
+    c.header("Cache-Control", "public, max-age=31536000, immutable");
+    return c.body(photo.data);
   });
   api.post("/session", async (c) =>
     c.json(await login(db, await c.req.json(), env), 201),

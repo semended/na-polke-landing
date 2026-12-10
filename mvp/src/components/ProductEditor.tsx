@@ -1,22 +1,33 @@
 import { useState, type FormEvent } from "react";
 import type { Product } from "../domain";
+import type { ProductEdit } from "../state/catalog";
+import { ProductPhotoField } from "./ProductPhotoField";
 import { categories } from "../products";
 import { saveProduct, useAppDispatch } from "../store";
 import "../styles/staff.css";
 
 type EditorProps = {
   product?: Product;
+  onSaveProduct?: (edit: ProductEdit) => Promise<unknown>;
   onSaved: (name: string) => void;
   onCancel: () => void;
 };
 
-export function ProductEditor({ product, onSaved, onCancel }: EditorProps) {
+export function ProductEditor({
+  product,
+  onSaved,
+  onCancel,
+  onSaveProduct,
+}: EditorProps) {
   const dispatch = useAppDispatch();
   const [error, setError] = useState("");
+  const [photo, setPhoto] = useState<string | null>();
+  const [photoBlocked, setPhotoBlocked] = useState(false);
   const [busy, setBusy] = useState(false);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy || photoBlocked) return;
     const data = new FormData(event.currentTarget);
     const text = (key: string) => String(data.get(key) ?? "").trim();
     const name = text("name");
@@ -36,24 +47,26 @@ export function ProductEditor({ product, onSaved, onCancel }: EditorProps) {
     setBusy(true);
     setError("");
     try {
-      await dispatch(
-        saveProduct({
-          original: product,
-          updated: {
-            ...product,
-            id: product?.id ?? `product-${crypto.randomUUID()}`,
-            name,
-            size,
-            price,
-            tone: product?.tone ?? "cream",
-            category: text("category"),
-            flavor: text("flavor"),
-            description: text("description"),
-            available: data.has("available"),
-            archived: data.has("archived"),
-          },
-        }),
-      ).unwrap();
+      const edit: ProductEdit = {
+        photoUpload: typeof photo === "string" ? photo : undefined,
+        original: product,
+        updated: {
+          ...product,
+          ...(photo === null ? { photo: null } : {}),
+          id: product?.id ?? `product-${crypto.randomUUID()}`,
+          name,
+          size,
+          price,
+          tone: product?.tone ?? "cream",
+          category: text("category"),
+          flavor: text("flavor"),
+          description: text("description"),
+          available: data.has("available"),
+          archived: data.has("archived"),
+        },
+      };
+      if (onSaveProduct) await onSaveProduct(edit);
+      else await dispatch(saveProduct(edit)).unwrap();
       onSaved(name);
     } catch (reason) {
       setError(
@@ -128,6 +141,13 @@ export function ProductEditor({ product, onSaved, onCancel }: EditorProps) {
           />
         </label>
       </div>
+      <ProductPhotoField
+        product={product}
+        value={photo}
+        disabled={busy}
+        onChange={setPhoto}
+        onBlocked={setPhotoBlocked}
+      />
       <label className="work-check">
         <input
           name="available"
@@ -152,7 +172,7 @@ export function ProductEditor({ product, onSaved, onCancel }: EditorProps) {
         </p>
       )}
       <div className="work-actions">
-        <button className="btn" disabled={busy}>
+        <button className="btn" disabled={busy || photoBlocked}>
           {busy ? "Сохраняем…" : "Сохранить товар"}
         </button>
         <button
